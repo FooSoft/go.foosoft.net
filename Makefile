@@ -9,7 +9,7 @@ clean:
 	rm -f $$ARCHIVE
 
 build:
-	go run . .
+	go run . --source_url https://go.foosoft.net/ --target_url https://git.sr.ht/~foosoft/
 	tar -czf $$ARCHIVE -C build .
 
 rebuild: clean build

@@ -5,24 +5,39 @@ import (
 	"flag"
 	"html/template"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 )
 
-func process(domain, listPath, buildDir string) error {
-	const tmplText = `<!DOCTYPE html>
+const tmplText = `<!DOCTYPE html>
 <html>
     <head>
-        <meta name="go-import" content="{{.Domain}}/{{.Project}} git https://git.sr.ht/~foosoft/{{.Project}}">
-        <meta http-equiv="refresh" content="0; url=https://git.sr.ht/~foosoft/{{.Project}}">
+        <meta name="go-import" content="{{.SourceUrl}} git {{.TargetUrl}}">
+        <meta http-equiv="refresh" content="0; url={{.TargetUrl}}">
   	</head>
   	<body>
-    	Redirecting to <a href="https://git.sr.ht/~foosoft/{{.Project}}">https://git.sr.ht/~foosoft/{{.Project}}</a>
+    	Redirecting to <a href="{{.TargetUrl}}">{{.TargetUrl}}</a>
   	</body>
 </html>
 `
 
-	data, err := os.ReadFile(listPath)
+func buildProjectUrl(baseUrl, projectDir string) (string, error) {
+	base, err := url.Parse(baseUrl)
+	if err != nil {
+		return "", err
+	}
+
+	project, err := url.Parse(projectDir)
+	if err != nil {
+		return "", err
+	}
+
+	return base.ResolveReference(project).String(), nil
+}
+
+func process(sourceBaseUrl, targetBaseUrl, projectListPath, buildDir string) error {
+	data, err := os.ReadFile(projectListPath)
 	if err != nil {
 		return err
 	}
@@ -47,12 +62,29 @@ func process(domain, listPath, buildDir string) error {
 		if err != nil {
 			return err
 		}
-		defer fp.Close()
 
-		err = tmpl.Execute(fp, map[string]string{
-			"Domain":  domain,
-			"Project": project,
-		})
+		sourceUrl, err := buildProjectUrl(sourceBaseUrl, project)
+		if err != nil {
+			return err
+		}
+
+		targetUrl, err := buildProjectUrl(targetBaseUrl, project)
+		if err != nil {
+			return err
+		}
+
+		tmplArgs := map[string]string{
+			"SourceUrl": sourceUrl,
+			"TargetUrl": targetUrl,
+		}
+
+		if err := tmpl.Execute(fp, tmplArgs); err != nil {
+			return err
+		}
+
+		if err := fp.Close(); err != nil {
+			return err
+		}
 	}
 
 	return nil
@@ -60,14 +92,20 @@ func process(domain, listPath, buildDir string) error {
 
 func main() {
 	var (
-		domain   = flag.String("domain", "go.foosoft.net", "Domain name")
-		listPath = flag.String("listPath", "projects.json", "Project list path")
-		buildDir = flag.String("buildDir", "build", "Build directory")
+		sourceBaseUrl   = flag.String("source_url", "", "Source URL")
+		targetBaseUrl   = flag.String("target_url", "", "Target URL")
+		projectListPath = flag.String("list_path", "projects.json", "Project list path")
+		buildDir        = flag.String("build_dir", "build", "Build directory")
 	)
 
 	flag.Parse()
 
-	if err := process(*domain, *listPath, *buildDir); err != nil {
+	if len(*sourceBaseUrl) == 0 || len(*targetBaseUrl) == 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+
+	if err := process(*sourceBaseUrl, *targetBaseUrl, *projectListPath, *buildDir); err != nil {
 		log.Fatal(err)
 	}
 }
