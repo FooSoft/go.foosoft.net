@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const tmplText = `<!DOCTYPE html>
@@ -73,8 +74,11 @@ func process(sourceBaseUrl, targetBaseUrl, projectListPath, buildDir string) err
 			return err
 		}
 
+		// The go-import prefix must be the bare import path, without a scheme.
+		importPrefix := strings.TrimPrefix(strings.TrimPrefix(sourceUrl, "https://"), "http://")
+
 		tmplArgs := map[string]string{
-			"SourceUrl": sourceUrl,
+			"SourceUrl": importPrefix,
 			"TargetUrl": targetUrl,
 		}
 
